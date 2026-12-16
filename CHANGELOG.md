@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2026.12.16] - 2026-12-16
+
+### Changed
+- `Xrm.Json.Serialization` updated from 1.2026.9 to 1.2026.12, and the `.nuspec` dependency floor raised
+  to match. The upstream release bumps its build-time `System.Text.Json` dependencies for
+  CVE-2026-136570 and CVE-2026-128145 and stamps the DLL's file version with the package version.
+  `AssemblyVersion` stays 2.0.0.0, the JSON format and API are unchanged, so no binding redirect changes.
+
+### Build
+- NuGet publishing now uses nuget.org Trusted Publishing (GitHub OIDC via `NuGet/login`) instead of a
+  long-lived `NUGET_API_KEY` secret.
+- GitHub Actions bumped to current majors; removed the debug listing step from the publish workflow.
+- **CI was not running the tests.** `dotnet test` cannot drive this non-SDK, `packages.config` test project:
+  it no-ops and exits 0. Both workflows now run the restored xunit console runner (62 tests).
+
+### Removed
+- `Xrm.Persistent.Collections/Xrm.Persistent.Collections.nuspec`, a stale 1.0.0 Innofactor-era spec that
+  nothing packed from. The root `Xrm.Persistent.Collections.nuspec` is the only package definition.
+
 ## [2.2026.9.8] - 2026-09-07
 
 ### Performance Release

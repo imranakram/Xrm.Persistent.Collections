@@ -14,15 +14,15 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Setup NuGet
-      uses: nuget/setup-nuget@v2
+      uses: nuget/setup-nuget@v4
       with:
         nuget-version: 'latest'
 
     - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
+      uses: microsoft/setup-msbuild@v3
 
     - name: Restore NuGet packages
       run: nuget restore Xrm.Persistent.Collections.sln
@@ -32,11 +32,14 @@ jobs:
 
     - name: Run tests
       shell: pwsh
+      # `dotnet test` cannot run this non-SDK (packages.config) test project: it no-ops and exits 0
+      # without running a single test. Use the xunit console runner restored from packages.config.
       run: |
-        dotnet test "Xrm.Persistent.Collections.Tests\Xrm.Persistent.Collections.Tests.csproj" --configuration Release --no-build --verbosity normal
+        & "packages\xunit.runner.console.2.9.3\tools\net48\xunit.console.exe" "Xrm.Persistent.Collections.Tests\bin\x64\Release\Xrm.Persistent.Collections.Tests.dll"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: build-artifacts
         path: |

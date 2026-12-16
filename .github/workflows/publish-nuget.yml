@@ -8,10 +8,13 @@ on:
 jobs:
   publish:
     runs-on: windows-latest
+    permissions:
+      contents: write   # checkout and creating the GitHub Release
+      id-token: write   # OIDC token for nuget.org Trusted Publishing
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Extract version from tag
       id: get_version
@@ -23,12 +26,12 @@ jobs:
         echo "Version: $version"
 
     - name: Setup NuGet
-      uses: nuget/setup-nuget@v2
+      uses: nuget/setup-nuget@v4
       with:
         nuget-version: 'latest'
 
     - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
+      uses: microsoft/setup-msbuild@v3
 
     - name: Restore NuGet packages
       run: nuget restore Xrm.Persistent.Collections.sln
@@ -38,16 +41,11 @@ jobs:
 
     - name: Run tests
       shell: pwsh
+      # `dotnet test` cannot run this non-SDK (packages.config) test project: it no-ops and exits 0
+      # without running a single test. Use the xunit console runner restored from packages.config.
       run: |
-        dotnet test "Xrm.Persistent.Collections.Tests\Xrm.Persistent.Collections.Tests.csproj" --configuration Release --no-build --verbosity normal
-
-    - name: Debug - List build output
-      shell: pwsh
-      run: |
-        Write-Host "=== Listing bin directories ==="
-        Get-ChildItem -Path "Xrm.Persistent.Collections\bin" -Recurse -Include "*.dll","*.pdb" | ForEach-Object { Write-Host $_.FullName }
-        Write-Host "=== Listing root files ==="
-        Get-ChildItem -Path "." -File | ForEach-Object { Write-Host $_.Name }
+        & "packages\xunit.runner.console.2.9.3\tools\net48\xunit.console.exe" "Xrm.Persistent.Collections.Tests\bin\x64\Release\Xrm.Persistent.Collections.Tests.dll"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     - name: Update .nuspec version
       shell: pwsh
@@ -62,16 +60,34 @@ jobs:
     - name: Pack NuGet package
       run: nuget pack Xrm.Persistent.Collections.nuspec -Properties Configuration=Release
 
+    # Trusted Publishing: exchanges the GitHub OIDC token for a nuget.org API key
+    # valid for 1 hour, so no long-lived key is stored. Requires the nuget.org
+    # Trusted Publishing policy for imranakram/Xrm.Persistent.Collections, publish-nuget.yml.
+    - name: NuGet login (OIDC)
+      uses: NuGet/login@v1
+      id: nuget_login
+      with:
+        user: imranakram
+
     - name: Push to NuGet
-      run: nuget push *.nupkg -Source https://api.nuget.org/v3/index.json -ApiKey ${{ secrets.NUGET_API_KEY }} -SkipDuplicate
+      shell: pwsh
+      run: |
+        foreach ($pkg in Get-ChildItem *.nupkg) {
+          dotnet nuget push $pkg.FullName --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
 
     - name: Upload NuGet package as artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: nuget-package
         path: '*.nupkg'
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v3
       with:
         files: '*.nupkg'
+        body: |
+          ## Release ${{ steps.get_version.outputs.VERSION }}
+
+          See [CHANGELOG.md](https://github.com/imranakram/Xrm.Persistent.Collections/blob/master/CHANGELOG.md) for details.
